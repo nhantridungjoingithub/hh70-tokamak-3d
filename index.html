@@ -1,0 +1,1928 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mô phỏng 3D Tokamak HH70 & HH170 — Nhiệt hạch All-HTS</title>
+
+  <!-- Font chữ không chân hỗ trợ tiếng Việt đầy đủ -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-deep: #050814;
+      --panel-bg: rgba(8, 14, 32, 0.72);
+      --panel-border: rgba(148, 163, 184, 0.24);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --accent-amber: #f59e0b;
+      --accent-orange: #fb923c;
+      --accent-purple: #a855f7;
+      --accent-cyan: #38bdf8;
+      --accent-jade: #10f5c4;
+      --accent-red: #f97316;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: 'Inter', 'Roboto', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+
+    /* Lớp phủ giao diện HUD */
+    #hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      padding: 28px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Header tiêu đề cảnh */
+    .hud-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+    }
+
+    .scene-title-card {
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 18px 26px;
+      max-width: 960px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+      transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .scene-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+      margin-bottom: 6px;
+    }
+
+    .scene-badge .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    .scene-title {
+      font-size: clamp(22px, 1.8vw, 30px);
+      font-weight: 800;
+      line-height: 1.25;
+      color: var(--text-primary);
+      letter-spacing: -0.015em;
+    }
+
+    .scene-subtitle {
+      margin-top: 6px;
+      font-size: clamp(14px, 1.05vw, 17px);
+      font-weight: 400;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* Trạng thái tạm dừng */
+    #pause-indicator {
+      position: fixed;
+      top: 30px;
+      right: 36px;
+      z-index: 20;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      color: #fde68a;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: all 0.25s ease;
+      pointer-events: none;
+    }
+
+    #pause-indicator.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Khu vực bảng thông số riêng từng cảnh */
+    .scene-panels {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .scene-panel {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+
+    .scene-panel.active {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .glass-card {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 22px 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.52);
+    }
+
+    /* ===== CẢNH 1 ===== */
+    .c1-banner {
+      width: 100%;
+      max-width: 1220px;
+      border-left: 4px solid var(--accent-amber);
+    }
+
+    .c1-main-line {
+      font-size: clamp(20px, 1.65vw, 27px);
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: -0.01em;
+      line-height: 1.38;
+    }
+
+    .c1-main-line .hl-gold {
+      color: #fbbf24;
+    }
+
+    .c1-main-line .hl-cyan {
+      color: #38bdf8;
+    }
+
+    .c1-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+
+    /* ===== CẢNH 2: ĐỒNG HỒ TRỰC QUAN ===== */
+    .c2-gauges {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(255px, 1fr));
+      gap: 18px;
+      width: 100%;
+      max-width: 1080px;
+    }
+
+    .gauge-card {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 18px 22px;
+      border-top: 2px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .gauge-ring {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      flex-shrink: 0;
+    }
+
+    .gauge-ring svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .gauge-ring .track {
+      fill: none;
+      stroke: rgba(148, 163, 184, 0.18);
+      stroke-width: 7;
+    }
+
+    .gauge-ring .fill {
+      fill: none;
+      stroke-width: 7;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .gauge-ring .center-icon {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .gauge-info .label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .gauge-info .value {
+      font-size: clamp(19px, 1.35vw, 23px);
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.25;
+    }
+
+    .gauge-info .sub {
+      font-size: 14px;
+      font-weight: 500;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    .c2-reaction-box {
+      max-width: 390px;
+      border-left: 4px solid var(--accent-cyan);
+    }
+
+    .c2-reaction-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #e0f2fe;
+      margin-bottom: 8px;
+    }
+
+    .c2-reaction-eq {
+      font-size: 16px;
+      font-weight: 600;
+      color: #ffffff;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 8px 12px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+
+    .c2-reaction-desc {
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* ===== CẢNH 3: NHIỆT KẾ SO SÁNH & CẢNH BÁO ===== */
+    .c3-thermo-card {
+      width: 100%;
+      max-width: 780px;
+      border-left: 4px solid var(--accent-red);
+    }
+
+    .c3-thermo-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .c3-thermo-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: #ffedd5;
+    }
+
+    .c3-ratio-tag {
+      background: rgba(249, 115, 22, 0.2);
+      border: 1px solid rgba(249, 115, 22, 0.55);
+      color: #fdba74;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .thermo-row {
+      margin-bottom: 14px;
+    }
+
+    .thermo-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .thermo-label-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 7px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .thermo-bar-bg {
+      height: 22px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      overflow: hidden;
+      padding: 3px;
+    }
+
+    .thermo-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .thermo-hh70 {
+      width: 6.7%;
+      min-width: 36px;
+      background: linear-gradient(90deg, #38bdf8, #a855f7);
+      box-shadow: 0 0 12px rgba(168, 85, 247, 0.65);
+    }
+
+    .thermo-dt {
+      width: 100%;
+      background: linear-gradient(90deg, #f59e0b 0%, #f97316 55%, #ef4444 100%);
+      box-shadow: 0 0 14px rgba(249, 115, 22, 0.55);
+    }
+
+    .c3-warning-box {
+      max-width: 440px;
+      border-left: 4px solid #ef4444;
+    }
+
+    .c3-warning-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #fca5a5;
+      margin-bottom: 6px;
+    }
+
+    .c3-warning-text {
+      font-size: 15px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* ===== CẢNH 4: LỘ TRÌNH 2026 & HH170 ===== */
+    .c4-timeline-card {
+      flex: 1;
+      max-width: 820px;
+      border-left: 4px solid var(--accent-jade);
+    }
+
+    .c4-section-label {
+      font-size: 15px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent-jade);
+      margin-bottom: 14px;
+    }
+
+    .c4-steps {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      align-items: end;
+    }
+
+    .step-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-bar-wrap {
+      width: 100%;
+      height: 82px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.55);
+      border-radius: 10px;
+      padding: 6px;
+      border: 1px solid rgba(16, 245, 196, 0.18);
+    }
+
+    .step-bar {
+      width: 68%;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #10f5c4 0%, #0284c7 100%);
+      box-shadow: 0 0 12px rgba(16, 245, 196, 0.35);
+      transition: height 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .step-col.record .step-bar {
+      background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+      box-shadow: 0 0 16px rgba(250, 204, 21, 0.5);
+    }
+
+    .step-val {
+      font-size: clamp(16px, 1.2vw, 20px);
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .step-col.record .step-val {
+      color: #fde047;
+    }
+
+    .c4-chain-text {
+      margin-top: 12px;
+      font-size: 18px;
+      font-weight: 700;
+      color: #e2e8f0;
+      letter-spacing: 0.02em;
+    }
+
+    .c4-hh170-card {
+      max-width: 520px;
+      border: 1px solid rgba(16, 245, 196, 0.45);
+      background: linear-gradient(145deg, rgba(6, 24, 34, 0.85), rgba(8, 14, 32, 0.82));
+      box-shadow: 0 0 36px rgba(16, 245, 196, 0.14);
+    }
+
+    .hh170-tag {
+      display: inline-block;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: #042f2e;
+      background: var(--accent-jade);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .hh170-title {
+      font-size: clamp(21px, 1.55vw, 26px);
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.35;
+    }
+
+    .hh170-sub {
+      margin-top: 8px;
+      font-size: 15px;
+      color: #a7f3d0;
+      line-height: 1.45;
+    }
+
+    /* ===== THANH NÚT BẤM ĐIỀU KHIỂN (ẨN KHI BẤM H) ===== */
+    #controls-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      pointer-events: auto;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    body.controls-hidden #controls-bar {
+      opacity: 0;
+      transform: translateY(16px);
+      pointer-events: none;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      padding: 8px;
+      border-radius: 14px;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(15, 23, 42, 0.7);
+      color: #cbd5e1;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(30, 41, 59, 0.92);
+      color: #ffffff;
+      border-color: rgba(148, 163, 184, 0.5);
+    }
+
+    .ctrl-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: #38bdf8;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+    }
+
+    .ctrl-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .action-hints {
+      display: flex;
+      gap: 10px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      padding: 8px;
+      border-radius: 14px;
+    }
+  </style>
+
+  <!-- Import Map cho Three.js & Postprocessing Addons -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="pause-indicator">⏸ ĐÃ TẠM DỪNG (Bấm Space để tiếp tục)</div>
+
+  <div id="hud-layer">
+    <!-- Tiêu đề cảnh hiện tại -->
+    <div class="hud-header">
+      <div class="scene-title-card">
+        <div class="scene-badge" id="scene-badge">
+          <span class="dot"></span>
+          <span id="badge-text">CẢNH 1 / 4 — CẤU TRÚC ALL-HTS</span>
+        </div>
+        <div class="scene-title" id="scene-title">Lò Tokamak Siêu Dẫn Nhiệt Độ Cao HH70 (Hồng Hoang 70)</div>
+        <div class="scene-subtitle" id="scene-subtitle">
+          16 cuộn dây Toroidal chữ D bằng siêu dẫn REBCO bao bọc buồng chân không nhỏ gọn & các đường sức từ xoắn ốc (R = 3.0, r = 1.05, q = 3).
+        </div>
+      </div>
+    </div>
+
+    <!-- Khu vực thông số nổi từng cảnh -->
+    <div class="scene-panels">
+      <!-- CẢNH 1 -->
+      <div class="scene-panel active" id="panel-1">
+        <div class="glass-card c1-banner">
+          <div class="c1-main-line">
+            <span class="hl-cyan">HH70 (Thượng Hải)</span> &nbsp;|&nbsp; Thí nghiệm #10.699 &nbsp;|&nbsp;
+            <span class="hl-gold">19.835 giây (~5,5 giờ)</span> &nbsp;|&nbsp; Vượt kỷ lục TRIAM-1M (18.974s) sau 23 năm
+          </div>
+          <div class="c1-legend">
+            <span class="legend-item"><span class="legend-swatch" style="background:#eab308"></span>16 cuộn Toroidal chữ D (Siêu dẫn HTS)</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#94a3b8"></span>Lõi biến áp trung tâm & Vòng Poloidal</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>Đường sức từ xoắn ốc (q = 3)</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:linear-gradient(90deg,#a855f7,#fb923c)"></span>Dòng Plasma tím-cam</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CẢNH 2 -->
+      <div class="scene-panel" id="panel-2">
+        <div class="c2-gauges">
+          <div class="glass-card gauge-card">
+            <div class="gauge-ring">
+              <svg viewBox="0 0 80 80">
+                <circle class="track" cx="40" cy="40" r="33" />
+                <circle class="fill" cx="40" cy="40" r="33" stroke="#fb923c" stroke-dasharray="207.3" stroke-dashoffset="58" />
+              </svg>
+              <div class="center-icon">0,9</div>
+            </div>
+            <div class="gauge-info">
+              <div class="label">Nhiệt độ electron HH70</div>
+              <div class="value">0,9 keV</div>
+              <div class="sub">(~10 triệu °C)</div>
+            </div>
+          </div>
+
+          <div class="glass-card gauge-card">
+            <div class="gauge-ring">
+              <svg viewBox="0 0 80 80">
+                <circle class="track" cx="40" cy="40" r="33" />
+                <circle class="fill" cx="40" cy="40" r="33" stroke="#a855f7" stroke-dasharray="207.3" stroke-dashoffset="72" />
+              </svg>
+              <div class="center-icon">18,7</div>
+            </div>
+            <div class="gauge-info">
+              <div class="label">Dòng plasma</div>
+              <div class="value">18,7 kA</div>
+              <div class="sub">Duy trì ổn định dài hạn</div>
+            </div>
+          </div>
+
+          <div class="glass-card gauge-card">
+            <div class="gauge-ring">
+              <svg viewBox="0 0 80 80">
+                <circle class="track" cx="40" cy="40" r="33" />
+                <circle class="fill" cx="40" cy="40" r="33" stroke="#38bdf8" stroke-dasharray="207.3" stroke-dashoffset="42" />
+              </svg>
+              <div class="center-icon">1,42</div>
+            </div>
+            <div class="gauge-info">
+              <div class="label">Năng lượng trao đổi</div>
+              <div class="value">1,422 GJ</div>
+              <div class="sub">Xung kỷ lục 19.835 giây</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card c2-reaction-box">
+          <div class="c2-reaction-title">Xuyên hầm lượng tử D–T</div>
+          <div class="c2-reaction-eq">²H (D) + ³H (T) → ⁴He (3,5 MeV) + n (14,1 MeV)</div>
+          <div class="c2-reaction-desc">
+            Hạt nhân Deuterium (xanh lam) và Tritium (vàng cam) vượt qua rào thế năng Coulomb nhờ hiệu ứng sóng lượng tử.
+          </div>
+        </div>
+      </div>
+
+      <!-- CẢNH 3 -->
+      <div class="scene-panel" id="panel-3">
+        <div class="glass-card c3-thermo-card">
+          <div class="c3-thermo-header">
+            <div class="c3-thermo-title">Nhiệt kế so sánh ngưỡng nhiệt độ nhiệt hạch</div>
+            <div class="c3-ratio-tag">Khoảng cách: 15×</div>
+          </div>
+
+          <div class="thermo-row">
+            <div class="thermo-label-line">
+              <span style="color:#e0f2fe">10 triệu °C (HH70 hiện tại)</span>
+              <span style="color:#c084fc">0,9 keV</span>
+            </div>
+            <div class="thermo-bar-bg">
+              <div class="thermo-bar-fill thermo-hh70"></div>
+            </div>
+          </div>
+
+          <div class="thermo-row">
+            <div class="thermo-label-line">
+              <span style="color:#ffedd5">150 triệu °C (Ngưỡng phát điện D-T)</span>
+              <span style="color:#fb923c">~15 keV</span>
+            </div>
+            <div class="thermo-bar-bg">
+              <div class="thermo-bar-fill thermo-dt"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-card c3-warning-box">
+          <div class="c3-warning-title">⚠ Bất ổn định xoắn & biên (Kink / Edge Perturbation)</div>
+          <div class="c3-warning-text">
+            Ở nhiệt độ và áp suất cao, dòng plasma dễ dao động xoắn và chạm thành buồng chân không, gây phóng tia năng lượng cam và làm giam giữ từ bị phá vỡ.
+          </div>
+        </div>
+      </div>
+
+      <!-- CẢNH 4 -->
+      <div class="scene-panel" id="panel-4">
+        <div class="glass-card c4-timeline-card">
+          <div class="c4-section-label">Bước nhảy đột phá năm 2026 (Thời gian duy trì plasma)</div>
+          <div class="c4-steps">
+            <div class="step-col">
+              <div class="step-bar-wrap"><div class="step-bar" style="height:14%"></div></div>
+              <div class="step-val">120s</div>
+            </div>
+            <div class="step-col">
+              <div class="step-bar-wrap"><div class="step-bar" style="height:24%"></div></div>
+              <div class="step-val">335s</div>
+            </div>
+            <div class="step-col">
+              <div class="step-bar-wrap"><div class="step-bar" style="height:42%"></div></div>
+              <div class="step-val">1.337s</div>
+            </div>
+            <div class="step-col">
+              <div class="step-bar-wrap"><div class="step-bar" style="height:72%"></div></div>
+              <div class="step-val">11.339s</div>
+            </div>
+            <div class="step-col record">
+              <div class="step-bar-wrap"><div class="step-bar" style="height:100%"></div></div>
+              <div class="step-val">19.835s</div>
+            </div>
+          </div>
+          <div class="c4-chain-text">120s → 335s → 1.337s → 11.339s → 19.835s</div>
+        </div>
+
+        <div class="glass-card c4-hh170-card">
+          <div class="hh170-tag">Thế hệ kế tiếp • Điều khiển AI chủ động</div>
+          <div class="hh170-title">HH170 (2027): Mục tiêu Q &gt; 10 | Từ trường = 110% SPARC</div>
+          <div class="hh170-sub">
+            Lưới phản hồi AI triệt tiêu tức thì dao động biên, đưa plasma về trạng thái cân bằng mượt tuyệt đối hướng tới phát điện thương mại.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Thanh nút bấm điều khiển (ẩn khi nhấn H) -->
+    <div id="controls-bar">
+      <div class="btn-group">
+        <button class="ctrl-btn active" data-scene="1"><span class="ctrl-key">1</span>Cấu trúc &amp; Kỷ lục 19.835s</button>
+        <button class="ctrl-btn" data-scene="2"><span class="ctrl-key">2</span>Lượng tử &amp; Vận hành</button>
+        <button class="ctrl-btn" data-scene="3"><span class="ctrl-key">3</span>Thử thách vật lý</button>
+        <button class="ctrl-btn" data-scene="4"><span class="ctrl-key">4</span>AI &amp; Lộ trình HH170</button>
+      </div>
+
+      <div class="action-hints">
+        <button class="ctrl-btn" id="btn-pause"><span class="ctrl-key">Space</span>Tạm dừng / Tiếp</button>
+        <button class="ctrl-btn" id="btn-hide"><span class="ctrl-key">H</span>Ẩn nút (Quay video)</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+    // =========================================================================
+    // 1. THÔNG SỐ CỐT LÕI TOKAMAK HH70 (R = 3.0, r = 1.05, q = 3)
+    // =========================================================================
+    const R_MAJOR = 3.0;
+    const R_FIELD = 1.05;
+    const R_PLASMA = 0.94;
+    const R_VESSEL = 1.32;
+    const Q_SAFETY = 3.0;
+    const NUM_TF_COILS = 16;
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050814);
+    scene.fog = new THREE.FogExp2(0x050814, 0.018);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.08, 180);
+    camera.position.set(7.6, 4.1, 7.6);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    // Post-processing Bloom mượt, dịu mắt
+    const composer = new EffectComposer(renderer);
+    const renderPass = new RenderPass(scene, camera);
+    composer.addPass(renderPass);
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.46,  // strength nhẹ nhàng không chói mắt
+      0.62,  // radius lan tỏa mượt
+      0.38   // threshold chỉ làm sáng vùng năng lượng cao
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+
+    // OrbitControls + Cinematic Auto-Rotate
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.minDistance = 0.6;
+    controls.maxDistance = 26;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.42;
+
+    // Ánh sáng studio vũ trụ
+    const ambientLight = new THREE.AmbientLight(0x334155, 1.3);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff1d6, 2.2);
+    keyLight.position.set(10, 14, 10);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x38bdf8, 1.15);
+    fillLight.position.set(-12, 5, -9);
+    scene.add(fillLight);
+
+    const coreLight = new THREE.PointLight(0xff7b29, 2.6, 12);
+    coreLight.position.set(0, 0, 0);
+    scene.add(coreLight);
+
+    // =========================================================================
+    // 2. HÀM TIỆN ÍCH TEXTURE BỤI SAO & NHÃN 3D
+    // =========================================================================
+    function createRadialGlowTexture(innerColor, midColor, outerColor) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+      grad.addColorStop(0.0, innerColor);
+      grad.addColorStop(0.35, midColor);
+      grad.addColorStop(1.0, outerColor);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createLabelSprite(text, borderColor = '#38bdf8', textColor = '#f8fafc') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = 'rgba(5, 10, 26, 0.82)';
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 4;
+
+      const x = 16, y = 22, w = 480, h = 84, r = 20;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = 'bold 34px Inter, Segoe UI, sans-serif';
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(0.62, 0.155, 1);
+      return sprite;
+    }
+
+    // Bầu trời sao sâu tĩnh lặng
+    {
+      const starGeo = new THREE.BufferGeometry();
+      const starCount = 1100;
+      const starPos = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const rad = 28 + Math.random() * 65;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        starPos[i * 3] = rad * Math.sin(phi) * Math.cos(theta);
+        starPos[i * 3 + 1] = rad * Math.cos(phi);
+        starPos[i * 3 + 2] = rad * Math.sin(phi) * Math.sin(theta);
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      const starMat = new THREE.PointsMaterial({
+        size: 0.14,
+        color: 0x94a3b8,
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false
+      });
+      scene.add(new THREE.Points(starGeo, starMat));
+    }
+
+    // =========================================================================
+    // 3. MÔ HÌNH TOKAMAK HH70 (ALL-HTS)
+    // =========================================================================
+    const tokamakGroup = new THREE.Group();
+    scene.add(tokamakGroup);
+
+    // 3A. Lõi biến áp trung tâm (Central Solenoid)
+    const solenoidGroup = new THREE.Group();
+    tokamakGroup.add(solenoidGroup);
+
+    const coreColumnGeo = new THREE.CylinderGeometry(0.72, 0.72, 4.6, 36);
+    const coreColumnMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      metalness: 0.85,
+      roughness: 0.3
+    });
+    solenoidGroup.add(new THREE.Mesh(coreColumnGeo, coreColumnMat));
+
+    const solenoidCoilMat = new THREE.MeshStandardMaterial({
+      color: 0xd99b43,
+      emissive: 0x6b3e08,
+      emissiveIntensity: 0.35,
+      metalness: 0.82,
+      roughness: 0.25
+    });
+
+    for (let i = -5; i <= 5; i++) {
+      const ringGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.28, 36);
+      const ring = new THREE.Mesh(ringGeo, solenoidCoilMat);
+      ring.position.y = i * 0.36;
+      solenoidGroup.add(ring);
+    }
+
+    // Đế đỡ kỹ thuật tối giản
+    const baseRingGeo = new THREE.RingGeometry(1.1, 4.9, 64);
+    const baseRingMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      metalness: 0.7,
+      roughness: 0.5,
+      transparent: true,
+      opacity: 0.55,
+      side: THREE.DoubleSide
+    });
+    const baseRing = new THREE.Mesh(baseRingGeo, baseRingMat);
+    baseRing.rotation.x = -Math.PI / 2;
+    baseRing.position.y = -2.45;
+    tokamakGroup.add(baseRing);
+
+    // 3B. 16 Cuộn dây Toroidal hình chữ D bằng siêu dẫn nhiệt độ cao (REBCO đồng-vàng)
+    // Xoay lệch nửa bước (k + 0.5) để góc phi = 0 mở cửa sổ nhìn thẳng vào buồng phản ứng Cảnh 2
+    const tfCoilsGroup = new THREE.Group();
+    tokamakGroup.add(tfCoilsGroup);
+
+    function createDCoilCurve() {
+      const pts = [];
+      const segments = 72;
+      const rCenter = 2.92;
+      const aCoil = 1.62;
+      const delta = 0.52; // Độ tam giác tạo dáng chữ D chuẩn tokamak
+      const kappa = 1.32; // Độ kéo dài theo phương đứng
+
+      for (let i = 0; i < segments; i++) {
+        const t = (i / segments) * Math.PI * 2;
+        const r = rCenter + aCoil * Math.cos(t + delta * Math.sin(t));
+        const y = kappa * aCoil * Math.sin(t);
+        pts.push(new THREE.Vector3(r, y, 0));
+      }
+      return new THREE.CatmullRomCurve3(pts, true);
+    }
+
+    const dCoilCurve = createDCoilCurve();
+    const dCoilTubeGeo = new THREE.TubeGeometry(dCoilCurve, 84, 0.085, 14, true);
+    const tfCoilMat = new THREE.MeshStandardMaterial({
+      color: 0xe3a84f,
+      emissive: 0x9a5b13,
+      emissiveIntensity: 0.42,
+      metalness: 0.88,
+      roughness: 0.22
+    });
+
+    // Viền đồng-vàng mảnh phát sáng nhẹ dọc mép trong cuộn D
+    const dCoilInnerGeo = new THREE.TubeGeometry(dCoilCurve, 84, 0.042, 8, true);
+    const tfGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xffcc66,
+      transparent: true,
+      opacity: 0.32
+    });
+
+    for (let k = 0; k < NUM_TF_COILS; k++) {
+      const angle = ((k + 0.5) / NUM_TF_COILS) * Math.PI * 2;
+      const coilHolder = new THREE.Group();
+      coilHolder.rotation.y = angle;
+
+      const coilMesh = new THREE.Mesh(dCoilTubeGeo, tfCoilMat);
+      const glowMesh = new THREE.Mesh(dCoilInnerGeo, tfGlowMat);
+      coilHolder.add(coilMesh);
+      coilHolder.add(glowMesh);
+      tfCoilsGroup.add(coilHolder);
+    }
+
+    // 3C. Các vòng Poloidal (PF) ngoài
+    const pfCoilsGroup = new THREE.Group();
+    tokamakGroup.add(pfCoilsGroup);
+
+    const pfSpecs = [
+      { r: 1.85, y: 2.38, tube: 0.075 },
+      { r: 1.85, y: -2.38, tube: 0.075 },
+      { r: 3.65, y: 2.25, tube: 0.085 },
+      { r: 3.65, y: -2.25, tube: 0.085 },
+      { r: 4.82, y: 1.15, tube: 0.095 },
+      { r: 4.82, y: -1.15, tube: 0.095 }
+    ];
+
+    const pfMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      emissive: 0x475569,
+      emissiveIntensity: 0.25,
+      metalness: 0.85,
+      roughness: 0.28
+    });
+    const pfTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xd99b43,
+      emissive: 0x7c480d,
+      emissiveIntensity: 0.4,
+      metalness: 0.85,
+      roughness: 0.22
+    });
+
+    pfSpecs.forEach(spec => {
+      const geo = new THREE.TorusGeometry(spec.r, spec.tube, 16, 96);
+      const mesh = new THREE.Mesh(geo, pfMat);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.position.y = spec.y;
+      pfCoilsGroup.add(mesh);
+
+      const trimGeo = new THREE.TorusGeometry(spec.r, spec.tube * 0.45, 10, 96);
+      const trim = new THREE.Mesh(trimGeo, pfTrimMat);
+      trim.rotation.x = Math.PI / 2;
+      trim.position.y = spec.y + (spec.y > 0 ? 0.045 : -0.045);
+      pfCoilsGroup.add(trim);
+    });
+
+    // 3D. Buồng chân không bánh vòng bán trong suốt (Vacuum Vessel)
+    const vesselGeo = new THREE.TorusGeometry(R_MAJOR, R_VESSEL, 44, 108);
+    const vesselMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0c1e3a,
+      emissiveIntensity: 0.28,
+      metalness: 0.25,
+      roughness: 0.18,
+      transparent: true,
+      opacity: 0.13,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    const vesselMesh = new THREE.Mesh(vesselGeo, vesselMat);
+    vesselMesh.rotation.x = Math.PI / 2;
+    tokamakGroup.add(vesselMesh);
+
+    // Khung xương gân mảnh giúp nhận diện rõ thành lò trong Cảnh 3
+    const vesselWireMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.06,
+      depthWrite: false
+    });
+    const vesselWire = new THREE.Mesh(new THREE.TorusGeometry(R_MAJOR, R_VESSEL + 0.01, 20, 48), vesselWireMat);
+    vesselWire.rotation.x = Math.PI / 2;
+    tokamakGroup.add(vesselWire);
+
+    // =========================================================================
+    // 4. ĐƯỜNG SỨC TỪ XOẮN ỐC (R = 3.0, r = 1.05, q = 3)
+    // =========================================================================
+    const fieldLinesGroup = new THREE.Group();
+    tokamakGroup.add(fieldLinesGroup);
+
+    const NUM_FIELD_LINES = 6;
+    const FIELD_STEPS = 320;
+    const fieldLineObjects = [];
+
+    for (let l = 0; l < NUM_FIELD_LINES; l++) {
+      const positions = new Float32Array((FIELD_STEPS + 1) * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+      const mat = new THREE.LineBasicMaterial({
+        color: l % 2 === 0 ? 0x38bdf8 : 0x67e8f9,
+        transparent: true,
+        opacity: 0.68,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+
+      const line = new THREE.Line(geo, mat);
+      fieldLinesGroup.add(line);
+      fieldLineObjects.push({
+        line,
+        geo,
+        mat,
+        thetaOffset: (l / NUM_FIELD_LINES) * Math.PI * 2
+      });
+    }
+
+    // Các hạt xung năng lượng chạy dọc đường sức từ q = 3
+    const pulseCount = 36;
+    const pulseGeo = new THREE.BufferGeometry();
+    const pulsePositions = new Float32Array(pulseCount * 3);
+    pulseGeo.setAttribute('position', new THREE.BufferAttribute(pulsePositions, 3));
+    const pulseMat = new THREE.PointsMaterial({
+      size: 0.13,
+      map: createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(56,189,248,0.85)', 'rgba(56,189,248,0)'),
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const fieldPulses = new THREE.Points(pulseGeo, pulseMat);
+    fieldLinesGroup.add(fieldPulses);
+
+    function updateHelicalFieldLines(time, instability) {
+      for (let l = 0; l < NUM_FIELD_LINES; l++) {
+        const obj = fieldLineObjects[l];
+        const posAttr = obj.geo.getAttribute('position');
+        const arr = posAttr.array;
+
+        for (let i = 0; i <= FIELD_STEPS; i++) {
+          const theta = (i / FIELD_STEPS) * Math.PI * 2;
+          const phi = Q_SAFETY * theta + obj.thetaOffset * Q_SAFETY;
+          const th = theta + obj.thetaOffset;
+
+          // Rung nhẹ theo bất ổn định kink ở Cảnh 3
+          const kink = instability * (
+            0.09 * Math.sin(2.0 * th - phi + time * 4.5) +
+            0.05 * Math.cos(3.0 * th - 2.0 * phi - time * 6.0)
+          );
+          const r = R_FIELD + kink;
+
+          arr[i * 3] = (R_MAJOR + r * Math.cos(th)) * Math.cos(phi);
+          arr[i * 3 + 1] = r * Math.sin(th);
+          arr[i * 3 + 2] = (R_MAJOR + r * Math.cos(th)) * Math.sin(phi);
+        }
+        posAttr.needsUpdate = true;
+      }
+
+      // Cập nhật xung chạy dọc đường sức từ
+      const pAttr = pulseGeo.getAttribute('position');
+      const pArr = pAttr.array;
+      for (let p = 0; p < pulseCount; p++) {
+        const lineIdx = p % NUM_FIELD_LINES;
+        const thetaOffset = fieldLineObjects[lineIdx].thetaOffset;
+        const t = ((time * 0.22 + p / pulseCount) % 1.0) * Math.PI * 2;
+        const phi = Q_SAFETY * t + thetaOffset * Q_SAFETY;
+        const th = t + thetaOffset;
+
+        pArr[p * 3] = (R_MAJOR + R_FIELD * Math.cos(th)) * Math.cos(phi);
+        pArr[p * 3 + 1] = R_FIELD * Math.sin(th);
+        pArr[p * 3 + 2] = (R_MAJOR + R_FIELD * Math.cos(th)) * Math.sin(phi);
+      }
+      pAttr.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 5. DÒNG PLASMA TÍM-CAM (SHADER TƯƠNG TÁC KINK + LÀM MƯỢT)
+    // =========================================================================
+    const plasmaUniforms = {
+      uTime: { value: 0 },
+      uInstability: { value: 0 },
+      uCoreView: { value: 0 }, // Làm dịu độ mờ khi camera zoom vào lõi ở Cảnh 2
+      uAIActive: { value: 0 }
+    };
+
+    const plasmaVertexShader = `
+      uniform float uTime;
+      uniform float uInstability;
+      varying vec2 vUv;
+      varying vec3 vNormalWorld;
+      varying vec3 vViewDir;
+      varying float vPerturb;
+
+      void main() {
+        vUv = uv;
+        // uv.x là góc toroidal (phi), uv.y là góc poloidal (theta)
+        float phi = uv.x * 6.2831853;
+        float theta = uv.y * 6.2831853;
+
+        // Hiệu ứng bất ổn định Kink / Edge Perturbation (m=2,n=1 & m=3,n=2)
+        float kink = sin(2.0 * theta - 1.0 * phi + uTime * 4.8) * 0.21
+                   + sin(3.0 * theta - 2.0 * phi - uTime * 6.4) * 0.13
+                   + cos(5.0 * theta + 3.0 * phi + uTime * 8.2) * 0.06;
+
+        float disp = kink * uInstability;
+        vPerturb = disp;
+
+        vec3 displaced = position + normal * disp;
+        vec4 worldPos = modelMatrix * vec4(displaced, 1.0);
+        vNormalWorld = normalize(mat3(modelMatrix) * normal);
+        vViewDir = normalize(cameraPosition - worldPos.xyz);
+
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `;
+
+    const plasmaFragmentShader = `
+      uniform float uTime;
+      uniform float uInstability;
+      uniform float uCoreView;
+      uniform float uAIActive;
+      varying vec2 vUv;
+      varying vec3 vNormalWorld;
+      varying vec3 vViewDir;
+      varying float vPerturb;
+
+      // Hàm nhiễu mượt tạo xoáy plasma
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      void main() {
+        vec2 flowUv = vec2(vUv.x * 10.0 - uTime * 0.65, vUv.y * 6.0 - uTime * 0.22);
+        float n1 = noise(flowUv);
+        float n2 = noise(flowUv * 2.2 + vec2(uTime * 0.4, -uTime * 0.3));
+        float swirl = n1 * 0.65 + n2 * 0.35;
+
+        float fresnel = pow(1.0 - abs(dot(normalize(vNormalWorld), normalize(vViewDir))), 1.75);
+
+        vec3 deepPurple = vec3(0.45, 0.12, 0.92);
+        vec3 hotOrange = vec3(1.0, 0.46, 0.14);
+        vec3 brightCore = vec3(1.0, 0.82, 0.68);
+        vec3 warningFlare = vec3(1.0, 0.25, 0.05);
+
+        vec3 col = mix(deepPurple, hotOrange, smoothstep(0.28, 0.78, swirl));
+        col = mix(col, brightCore, fresnel * 0.55);
+
+        // Chớp cam rực tại vùng mép bị đẩy ra gần thành lò ở Cảnh 3
+        float flare = clamp(vPerturb * 3.2, 0.0, 1.0) * uInstability;
+        col = mix(col, warningFlare * 1.45, flare);
+
+        // Ánh phản hồi xanh ngọc nhẹ khi lưới AI hoạt động ở Cảnh 4
+        col = mix(col, vec3(0.55, 0.95, 0.92), uAIActive * fresnel * 0.22);
+
+        float baseAlpha = mix(0.62, 0.22, uCoreView);
+        float alpha = clamp(baseAlpha + fresnel * 0.35 + flare * 0.25, 0.12, 0.92);
+
+        gl_FragColor = vec4(col, alpha);
+      }
+    `;
+
+    const plasmaGeo = new THREE.TorusGeometry(R_MAJOR, R_PLASMA, 64, 160);
+    const plasmaMat = new THREE.ShaderMaterial({
+      uniforms: plasmaUniforms,
+      vertexShader: plasmaVertexShader,
+      fragmentShader: plasmaFragmentShader,
+      transparent: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const plasmaMesh = new THREE.Mesh(plasmaGeo, plasmaMat);
+    plasmaMesh.rotation.x = Math.PI / 2;
+    tokamakGroup.add(plasmaMesh);
+
+    // Dòng hạt plasma cuộn bên trong lõi
+    const plasmaParticleCount = 2400;
+    const ppGeo = new THREE.BufferGeometry();
+    const ppPos = new Float32Array(plasmaParticleCount * 3);
+    const ppColors = new Float32Array(plasmaParticleCount * 3);
+    const ppMeta = new Float32Array(plasmaParticleCount * 4); // r, theta, phi, speed
+
+    const colP = new THREE.Color(0xa855f7);
+    const colO = new THREE.Color(0xfb923c);
+    for (let i = 0; i < plasmaParticleCount; i++) {
+      const r = 0.15 + Math.pow(Math.random(), 0.7) * (R_PLASMA - 0.18);
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI * 2;
+      const speed = 0.5 + Math.random() * 0.85;
+      ppMeta[i * 4] = r;
+      ppMeta[i * 4 + 1] = theta;
+      ppMeta[i * 4 + 2] = phi;
+      ppMeta[i * 4 + 3] = speed;
+
+      const c = colP.clone().lerp(colO, Math.random());
+      ppColors[i * 3] = c.r;
+      ppColors[i * 3 + 1] = c.g;
+      ppColors[i * 3 + 2] = c.b;
+    }
+    ppGeo.setAttribute('position', new THREE.BufferAttribute(ppPos, 3));
+    ppGeo.setAttribute('color', new THREE.BufferAttribute(ppColors, 3));
+
+    const ppMat = new THREE.PointsMaterial({
+      size: 0.085,
+      vertexColors: true,
+      map: createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.6)', 'rgba(0,0,0,0)'),
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const plasmaParticles = new THREE.Points(ppGeo, ppMat);
+    tokamakGroup.add(plasmaParticles);
+
+    function updatePlasmaParticles(dt, time, instability) {
+      const attr = ppGeo.getAttribute('position');
+      const arr = attr.array;
+      for (let i = 0; i < plasmaParticleCount; i++) {
+        const rBase = ppMeta[i * 4];
+        let th = ppMeta[i * 4 + 1] + dt * ppMeta[i * 4 + 3] * 1.1;
+        let ph = ppMeta[i * 4 + 2] + dt * ppMeta[i * 4 + 3] * Q_SAFETY * 0.55;
+        ppMeta[i * 4 + 1] = th;
+        ppMeta[i * 4 + 2] = ph;
+
+        const kink = instability * (0.2 * Math.sin(2.0 * th - ph + time * 4.8));
+        const r = rBase + kink * (rBase / R_PLASMA);
+
+        arr[i * 3] = (R_MAJOR + r * Math.cos(th)) * Math.cos(ph);
+        arr[i * 3 + 1] = r * Math.sin(th);
+        arr[i * 3 + 2] = (R_MAJOR + r * Math.cos(th)) * Math.sin(ph);
+      }
+      attr.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 6. CẢNH 2: NGUYÊN LÝ XUYÊN HẦM LƯỢNG TỬ DEUTERIUM - TRITIUM (TẠI LÕI Z=0, X=3.0)
+    // =========================================================================
+    const quantumGroup = new THREE.Group();
+    quantumGroup.position.set(R_MAJOR, 0, 0);
+    quantumGroup.visible = false;
+    scene.add(quantumGroup);
+
+    // Rào thế năng dạng sóng xuyên hầm lượng tử (Quantum Potential Barrier)
+    const barrierUniforms = {
+      uTime: { value: 0 },
+      uFlash: { value: 0 }
+    };
+    const barrierGeo = new THREE.PlaneGeometry(0.92, 0.92, 36, 36);
+    const barrierMat = new THREE.ShaderMaterial({
+      uniforms: barrierUniforms,
+      vertexShader: `
+        uniform float uTime;
+        uniform float uFlash;
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 p = position;
+          float d = length(uv - 0.5) * 2.0;
+          p.z += sin(d * 18.0 - uTime * 7.0) * (0.045 + uFlash * 0.06) * (1.0 - smoothstep(0.0, 1.0, d));
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uFlash;
+        varying vec2 vUv;
+        void main() {
+          float d = length(vUv - 0.5) * 2.0;
+          float ring = 0.5 + 0.5 * sin(d * 20.0 - uTime * 7.0);
+          float mask = 1.0 - smoothstep(0.25, 0.98, d);
+          vec3 col = mix(vec3(0.22, 0.74, 0.97), vec3(0.75, 0.52, 0.99), ring);
+          col += vec3(1.0, 0.9, 0.7) * uFlash * 0.9;
+          float alpha = mask * (0.28 + 0.45 * pow(ring, 2.0) + uFlash * 0.45);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const barrierPlane = new THREE.Mesh(barrierGeo, barrierMat);
+    barrierPlane.rotation.y = Math.PI / 2; // Dựng vuông góc giữa 2 hạt D và T
+    quantumGroup.add(barrierPlane);
+
+    // Cụm hạt Deuterium (xanh lam)
+    const deuteriumGroup = new THREE.Group();
+    const protonBlueMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.1, roughness: 0.2 });
+    const neutronSlateMat = new THREE.MeshStandardMaterial({ color: 0x93c5fd, emissive: 0x2563eb, emissiveIntensity: 0.7, roughness: 0.25 });
+    const d1 = new THREE.Mesh(new THREE.SphereGeometry(0.058, 24, 24), protonBlueMat);
+    const d2 = new THREE.Mesh(new THREE.SphereGeometry(0.058, 24, 24), neutronSlateMat);
+    d1.position.set(-0.032, 0.018, 0);
+    d2.position.set(0.032, -0.018, 0);
+    deuteriumGroup.add(d1, d2);
+
+    // Vầng sóng xác suất De Broglie quanh Deuterium
+    const dWaveHalo = new THREE.Mesh(
+      new THREE.RingGeometry(0.095, 0.135, 36),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+    );
+    deuteriumGroup.add(dWaveHalo);
+    const labelD = createLabelSprite('Deuterium (²H)', '#38bdf8', '#e0f2fe');
+    labelD.position.set(0, 0.21, 0);
+    deuteriumGroup.add(labelD);
+    quantumGroup.add(deuteriumGroup);
+
+    // Cụm hạt Tritium (vàng cam)
+    const tritiumGroup = new THREE.Group();
+    const protonOrangeMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xea580c, emissiveIntensity: 1.1, roughness: 0.2 });
+    const neutronGoldMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xd97706, emissiveIntensity: 0.85, roughness: 0.25 });
+    const t1 = new THREE.Mesh(new THREE.SphereGeometry(0.056, 24, 24), protonOrangeMat);
+    const t2 = new THREE.Mesh(new THREE.SphereGeometry(0.056, 24, 24), neutronGoldMat);
+    const t3 = new THREE.Mesh(new THREE.SphereGeometry(0.056, 24, 24), neutronGoldMat);
+    t1.position.set(0, 0.04, 0);
+    t2.position.set(-0.038, -0.025, 0.02);
+    t3.position.set(0.038, -0.025, -0.02);
+    tritiumGroup.add(t1, t2, t3);
+
+    const tWaveHalo = new THREE.Mesh(
+      new THREE.RingGeometry(0.105, 0.145, 36),
+      new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+    );
+    tritiumGroup.add(tWaveHalo);
+    const labelT = createLabelSprite('Tritium (³H)', '#fb923c', '#ffedd5');
+    labelT.position.set(0, 0.21, 0);
+    tritiumGroup.add(labelT);
+    quantumGroup.add(tritiumGroup);
+
+    // Sản phẩm 1: Heli-4 (⁴He)
+    const heliumGroup = new THREE.Group();
+    const heMat1 = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 1.15 });
+    const heMat2 = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 1.0 });
+    const heOffsets = [
+      [0.035, 0.03, 0.02], [-0.035, -0.03, 0.02],
+      [-0.03, 0.035, -0.02], [0.03, -0.035, -0.02]
+    ];
+    heOffsets.forEach((off, idx) => {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.052, 20, 20), idx % 2 === 0 ? heMat1 : heMat2);
+      s.position.set(off[0], off[1], off[2]);
+      heliumGroup.add(s);
+    });
+    const labelHe = createLabelSprite('Heli (⁴He)', '#34d399', '#d1fae5');
+    labelHe.position.set(0, -0.2, 0);
+    heliumGroup.add(labelHe);
+    quantumGroup.add(heliumGroup);
+
+    // Sản phẩm 2: Neutron năng lượng cao (14.1 MeV)
+    const neutronGroup = new THREE.Group();
+    const nCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.05, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+    );
+    const nGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(56,189,248,0.8)', 'rgba(56,189,248,0)'),
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    }));
+    nGlow.scale.set(0.35, 0.35, 1);
+    const labelN = createLabelSprite('Neutron (14,1 MeV)', '#e0f2fe', '#ffffff');
+    labelN.position.set(0, 0.19, 0);
+    neutronGroup.add(nCore, nGlow, labelN);
+    quantumGroup.add(neutronGroup);
+
+    // Quầng sáng bùng nổ lúc xuyên hầm
+    const fusionFlash = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(253,186,116,0.9)', 'rgba(251,146,60,0)'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    }));
+    quantumGroup.add(fusionFlash);
+
+    const labelBarrier = createLabelSprite('Rào thế năng lượng tử', '#a855f7', '#f3e8ff');
+    labelBarrier.position.set(0, -0.42, 0);
+    quantumGroup.add(labelBarrier);
+
+    function updateQuantumAnimation(time) {
+      if (!quantumGroup.visible) return;
+
+      const cycle = (time * 0.27) % 1.0; // Chu kỳ ~3.7 giây/lần va chạm
+      barrierUniforms.uTime.value = time;
+
+      if (cycle < 0.48) {
+        // Giai đoạn 1: D & T tiến vào xuyên qua rào thế năng
+        const p = cycle / 0.48;
+        const ease = p * p * (3 - 2 * p);
+        const dist = THREE.MathUtils.lerp(0.74, 0.03, ease);
+
+        deuteriumGroup.visible = true;
+        tritiumGroup.visible = true;
+        heliumGroup.visible = false;
+        neutronGroup.visible = false;
+
+        deuteriumGroup.position.set(-dist, Math.sin(time * 8) * 0.015, 0);
+        tritiumGroup.position.set(dist, -Math.sin(time * 8) * 0.015, 0);
+        deuteriumGroup.rotation.z = time * 1.8;
+        tritiumGroup.rotation.y = time * 1.6;
+
+        const tunnelGlow = Math.max(0, (p - 0.72) / 0.28);
+        barrierUniforms.uFlash.value = tunnelGlow * 0.75;
+        fusionFlash.material.opacity = tunnelGlow * 0.45;
+        fusionFlash.scale.setScalar(0.35 + tunnelGlow * 0.45);
+      } else if (cycle < 0.60) {
+        // Giai đoạn 2: Điểm bùng sáng xuyên hầm tạo phản ứng
+        const p = (cycle - 0.48) / 0.12;
+        deuteriumGroup.visible = false;
+        tritiumGroup.visible = false;
+        heliumGroup.visible = true;
+        neutronGroup.visible = true;
+
+        heliumGroup.position.set(0, 0, 0);
+        neutronGroup.position.set(0, 0, 0);
+
+        const flashVal = Math.sin(p * Math.PI);
+        barrierUniforms.uFlash.value = flashVal;
+        fusionFlash.material.opacity = flashVal * 0.95;
+        fusionFlash.scale.setScalar(0.6 + flashVal * 0.65);
+      } else {
+        // Giai đoạn 3: Phóng thích Heli-4 & Neutron năng lượng cao
+        const p = (cycle - 0.60) / 0.40;
+        const easeOut = 1 - Math.pow(1 - p, 2);
+
+        deuteriumGroup.visible = false;
+        tritiumGroup.visible = false;
+        heliumGroup.visible = true;
+        neutronGroup.visible = true;
+
+        heliumGroup.position.set(-0.38 * easeOut, -0.22 * easeOut, 0.12 * easeOut);
+        heliumGroup.rotation.y = time * 2.0;
+
+        neutronGroup.position.set(0.78 * easeOut, 0.34 * easeOut, -0.15 * easeOut);
+
+        barrierUniforms.uFlash.value = (1 - p) * 0.25;
+        fusionFlash.material.opacity = Math.max(0, (1 - p * 2.4)) * 0.5;
+      }
+    }
+
+    // =========================================================================
+    // 7. CẢNH 3: TIA SÁNG CAM TÓE GẦN THÀNH LÒ (EDGE SPARKS)
+    // =========================================================================
+    const sparkCount = 160;
+    const sparkGeo = new THREE.BufferGeometry();
+    const sparkPos = new Float32Array(sparkCount * 3);
+    const sparkVel = new Float32Array(sparkCount * 3);
+    const sparkLife = new Float32Array(sparkCount);
+
+    for (let i = 0; i < sparkCount; i++) {
+      sparkLife[i] = Math.random();
+    }
+    sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+
+    const sparkMat = new THREE.PointsMaterial({
+      size: 0.14,
+      color: 0xff8c2b,
+      map: createRadialGlowTexture('rgba(255,245,210,1)', 'rgba(255,115,20,0.9)', 'rgba(255,60,0,0)'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const sparkPoints = new THREE.Points(sparkGeo, sparkMat);
+    tokamakGroup.add(sparkPoints);
+
+    function resetSpark(i) {
+      const phi = Math.random() * Math.PI * 2;
+      const theta = (Math.random() - 0.5) * 1.4; // Chủ yếu vùng biên ngoài
+      const r = R_VESSEL - 0.08;
+      sparkPos[i * 3] = (R_MAJOR + r * Math.cos(theta)) * Math.cos(phi);
+      sparkPos[i * 3 + 1] = r * Math.sin(theta);
+      sparkPos[i * 3 + 2] = (R_MAJOR + r * Math.cos(theta)) * Math.sin(phi);
+
+      const speed = 0.6 + Math.random() * 1.4;
+      sparkVel[i * 3] = Math.cos(phi) * speed * 0.6 + (Math.random() - 0.5) * 0.6;
+      sparkVel[i * 3 + 1] = (Math.random() - 0.5) * speed;
+      sparkVel[i * 3 + 2] = Math.sin(phi) * speed * 0.6 + (Math.random() - 0.5) * 0.6;
+      sparkLife[i] = 1.0;
+    }
+
+    function updateSparks(dt, instability) {
+      sparkMat.opacity = Math.min(0.95, instability * 1.05);
+      if (instability < 0.02) return;
+
+      const attr = sparkGeo.getAttribute('position');
+      for (let i = 0; i < sparkCount; i++) {
+        sparkLife[i] -= dt * (1.2 + Math.random() * 0.8);
+        if (sparkLife[i] <= 0) {
+          resetSpark(i);
+        } else {
+          sparkPos[i * 3] += sparkVel[i * 3] * dt;
+          sparkPos[i * 3 + 1] += sparkVel[i * 3 + 1] * dt;
+          sparkPos[i * 3 + 2] += sparkVel[i * 3 + 2] * dt;
+        }
+      }
+      attr.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 8. CẢNH 4: LƯỚI ĐIỀU KHIỂN AI XANH NGỌC BÍCH (AI FEEDBACK CONTROL MESH)
+    // =========================================================================
+    const aiUniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 }
+    };
+
+    const aiGeo = new THREE.TorusGeometry(R_MAJOR, R_VESSEL + 0.08, 48, 128);
+    const aiMat = new THREE.ShaderMaterial({
+      uniforms: aiUniforms,
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalWorld;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vNormalWorld = normalize(mat3(modelMatrix) * normal);
+          vViewDir = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormalWorld;
+        varying vec3 vViewDir;
+
+        void main() {
+          // Tạo lưới cảm biến hình học sắc nét
+          vec2 grid = abs(fract(vec2(vUv.x * 48.0, vUv.y * 18.0) - 0.5) - 0.5) / fwidth(vec2(vUv.x * 48.0, vUv.y * 18.0));
+          float line = 1.0 - min(min(grid.x, grid.y), 1.0);
+
+          // Sóng quét phản hồi từ tính chủ động AI
+          float scan = 0.5 + 0.5 * sin(vUv.x * 6.28318 * 4.0 - uTime * 4.5);
+          float fresnel = pow(1.0 - abs(dot(normalize(vNormalWorld), normalize(vViewDir))), 1.3);
+
+          vec3 jade = vec3(0.06, 0.96, 0.77);
+          vec3 col = jade * (0.75 + scan * 0.75);
+          float alpha = (line * 0.75 + fresnel * 0.18 * scan) * uOpacity;
+
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.88));
+        }
+      `,
+      transparent: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const aiMesh = new THREE.Mesh(aiGeo, aiMat);
+    aiMesh.rotation.x = Math.PI / 2;
+    tokamakGroup.add(aiMesh);
+
+    // =========================================================================
+    // 9. QUẢN LÝ 4 CHẾ ĐỘ CHUYỂN CẢNH MƯỢT MÀ
+    // =========================================================================
+    const SCENE_CONFIG = {
+      1: {
+        badge: 'CẢNH 1 / 4 — CẤU TRÚC ALL-HTS',
+        title: 'Lò Tokamak Siêu Dẫn Nhiệt Độ Cao HH70 (Hồng Hoang 70)',
+        subtitle: '16 cuộn dây Toroidal chữ D bằng siêu dẫn REBCO bao bọc buồng chân không nhỏ gọn & các đường sức từ xoắn ốc (R = 3.0, r = 1.05, q = 3).',
+        color: '#38bdf8',
+        camPos: new THREE.Vector3(7.6, 4.1, 7.6),
+        camTarget: new THREE.Vector3(0, 0, 0),
+        autoRotate: true,
+        autoRotateSpeed: 0.42
+      },
+      2: {
+        badge: 'CẢNH 2 / 4 — NGUYÊN LÝ LƯỢNG TỬ & VẬN HÀNH',
+        title: 'Phản ứng Nhiệt hạch Xuyên hầm Lượng tử D–T bên trong Lõi Plasma',
+        subtitle: 'Camera đi sâu vào tâm buồng từ trường nơi hạt Deuterium và Tritium vượt rào thế năng Coulomb để kết hợp tạo Heli và Neutron.',
+        color: '#fb923c',
+        camPos: new THREE.Vector3(2.92, 0.24, 1.48),
+        camTarget: new THREE.Vector3(R_MAJOR, 0, 0),
+        autoRotate: false,
+        autoRotateSpeed: 0.0
+      },
+      3: {
+        badge: 'CẢNH 3 / 4 — THỬ THÁCH VẬT LÝ',
+        title: 'Bất ổn định Plasma & Khoảng cách tới Ngưỡng Phát điện 150 triệu °C',
+        subtitle: 'Khi nhiệt độ và mật độ tăng cao, nhiễu loạn biên và mode xoắn (Kink) khiến dòng plasma rung lắc, áp sát và tóe tia sáng gần thành lò.',
+        color: '#f97316',
+        camPos: new THREE.Vector3(6.4, 2.55, 6.2),
+        camTarget: new THREE.Vector3(0.4, 0, 0),
+        autoRotate: true,
+        autoRotateSpeed: 0.3
+      },
+      4: {
+        badge: 'CẢNH 4 / 4 — GIẢI PHÁP AI & LỘ TRÌNH HH170',
+        title: 'Lưới Kiểm soát Từ trường AI & Bước nhảy sang Thế hệ HH170 (2027)',
+        subtitle: 'Hệ thống điều khiển AI thời gian thực dập tắt rung lắc biên, giữ plasma ổn định tuyệt đối để chinh phục mục tiêu Q > 10.',
+        color: '#10f5c4',
+        camPos: new THREE.Vector3(7.4, 3.85, -7.2),
+        camTarget: new THREE.Vector3(0, 0, 0),
+        autoRotate: true,
+        autoRotateSpeed: 0.45
+      }
+    };
+
+    let currentScene = 1;
+    let isPaused = false;
+    let simTime = 0;
+
+    // Trạng thái nội suy mượt cho hiệu ứng vật lý
+    let instabilityLevel = 0;
+    let targetInstability = 0;
+    let aiLevel = 0;
+    let targetAI = 0;
+    let coreViewLevel = 0;
+    let targetCoreView = 0;
+
+    // Trạng thái chuyển cảnh camera mượt
+    let camTransitioning = false;
+    const camGoalPos = new THREE.Vector3();
+    const camGoalTarget = new THREE.Vector3();
+
+    controls.addEventListener('start', () => {
+      // Nếu người dùng tự kéo chuột OrbitControls, nhường quyền điều khiển ngay
+      camTransitioning = false;
+    });
+
+    function switchScene(sceneNum) {
+      if (!SCENE_CONFIG[sceneNum]) return;
+      currentScene = sceneNum;
+      const cfg = SCENE_CONFIG[sceneNum];
+
+      // Cập nhật chữ tiêu đề & panel
+      document.getElementById('badge-text').textContent = cfg.badge;
+      document.getElementById('scene-badge').style.color = cfg.color;
+      document.getElementById('scene-title').textContent = cfg.title;
+      document.getElementById('scene-subtitle').textContent = cfg.subtitle;
+
+      for (let i = 1; i <= 4; i++) {
+        document.getElementById(`panel-${i}`).classList.toggle('active', i === sceneNum);
+      }
+      document.querySelectorAll('.ctrl-btn[data-scene]').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.scene) === sceneNum);
+      });
+
+      // Cài đặt mục tiêu hiệu ứng vật lý
+      targetInstability = sceneNum === 3 ? 1.0 : 0.0;
+      targetAI = sceneNum === 4 ? 1.0 : 0.0;
+      targetCoreView = sceneNum === 2 ? 1.0 : 0.0;
+      quantumGroup.visible = sceneNum === 2;
+
+      // Chuyển camera mượt
+      camGoalPos.copy(cfg.camPos);
+      camGoalTarget.copy(cfg.camTarget);
+      camTransitioning = true;
+      controls.autoRotate = cfg.autoRotate;
+      controls.autoRotateSpeed = cfg.autoRotateSpeed;
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      document.getElementById('pause-indicator').classList.toggle('visible', isPaused);
+    }
+
+    function toggleControlsVisibility() {
+      document.body.classList.toggle('controls-hidden');
+    }
+
+    // Sự kiện nút bấm
+    document.querySelectorAll('.ctrl-btn[data-scene]').forEach(btn => {
+      btn.addEventListener('click', () => switchScene(Number(btn.dataset.scene)));
+    });
+    document.getElementById('btn-pause').addEventListener('click', togglePause);
+    document.getElementById('btn-hide').addEventListener('click', toggleControlsVisibility);
+
+    // Sự kiện bàn phím: 1, 2, 3, 4, H, Space
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Digit1' || e.code === 'Numpad1') switchScene(1);
+      else if (e.code === 'Digit2' || e.code === 'Numpad2') switchScene(2);
+      else if (e.code === 'Digit3' || e.code === 'Numpad3') switchScene(3);
+      else if (e.code === 'Digit4' || e.code === 'Numpad4') switchScene(4);
+      else if (e.code === 'KeyH') toggleControlsVisibility();
+      else if (e.code === 'Space') {
+        e.preventDefault();
+        togglePause();
+      }
+    });
+
+    // Resize responsive chuẩn 1920x1080 và mọi màn hình
+    window.addEventListener('resize', () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      bloomPass.resolution.set(w, h);
+    });
+
+    // =========================================================================
+    // 10. VÒNG LẶP RENDER 60FPS
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(clock.getDelta(), 0.05);
+      const dt = isPaused ? 0 : rawDt;
+
+      if (!isPaused) {
+        simTime += dt;
+      }
+
+      // Nội suy mượt giữa các trạng thái vật lý
+      const damp = 1.0 - Math.exp(-rawDt * 3.2);
+      instabilityLevel = THREE.MathUtils.lerp(instabilityLevel, targetInstability, damp);
+      aiLevel = THREE.MathUtils.lerp(aiLevel, targetAI, damp);
+      coreViewLevel = THREE.MathUtils.lerp(coreViewLevel, targetCoreView, damp);
+
+      // Cập nhật đồng nhất Shader
+      plasmaUniforms.uTime.value = simTime;
+      plasmaUniforms.uInstability.value = instabilityLevel;
+      plasmaUniforms.uCoreView.value = coreViewLevel;
+      plasmaUniforms.uAIActive.value = aiLevel;
+
+      aiUniforms.uTime.value = simTime;
+      aiUniforms.uOpacity.value = aiLevel;
+
+      // Tăng cường nhẹ ánh sáng từ trường ở Cảnh 4 (110% SPARC / HH170)
+      tfGlowMat.opacity = 0.28 + aiLevel * 0.25;
+      tfCoilMat.emissiveIntensity = 0.42 + aiLevel * 0.22;
+
+      // Làm mờ nhẹ các cuộn phía xa khi ở bên trong lõi Cảnh 2
+      vesselMat.opacity = 0.13 - coreViewLevel * 0.05;
+
+      // Cập nhật vật lý động
+      updateHelicalFieldLines(simTime, instabilityLevel);
+      if (!isPaused) {
+        updatePlasmaParticles(dt, simTime, instabilityLevel);
+        updateSparks(dt, instabilityLevel);
+        updateQuantumAnimation(simTime);
+      }
+
+      // Chuyển camera mượt kiểu điện ảnh khi đổi cảnh
+      if (camTransitioning) {
+        const camDamp = 1.0 - Math.exp(-rawDt * 3.6);
+        camera.position.lerp(camGoalPos, camDamp);
+        controls.target.lerp(camGoalTarget, camDamp);
+        if (camera.position.distanceTo(camGoalPos) < 0.03 && controls.target.distanceTo(camGoalTarget) < 0.02) {
+          camTransitioning = false;
+        }
+      }
+
+      controls.update();
+      composer.render();
+    }
+
+    // Khởi chạy Cảnh 1
+    switchScene(1);
+    animate();
+  </script>
+</body>
+</html>
